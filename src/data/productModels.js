@@ -1,5 +1,5 @@
 /**
- * Modelos 3D de los productos (visor 3D + "Ver en tu espacio" con realidad aumentada).
+ * Modelos 3D de los productos (visor 3D + "Ver en tu espacio" con la cámara, dentro de la web).
  *
  * CÓMO AGREGAR UN MODELO
  * Lo normal es subir el .glb desde el CRM (formulario del producto, sección "Modelo 3D"):

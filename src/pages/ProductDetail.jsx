@@ -319,6 +319,9 @@ const ProductDetail = () => {
                     placement={model.placement}
                     materials={model.materials}
                     colorHex={selectedColor?.hex}
+                    colors={modelColors}
+                    selectedColorId={selectedColor?.id ?? null}
+                    onColorChange={setSelectedColorId}
                   />
                 </Suspense>
               </div>

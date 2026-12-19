@@ -52,6 +52,9 @@ const Prueba3D = () => {
               alt="Modelo 3D de prueba"
               placement={placement}
               colorHex={color?.hex}
+              colors={filamentColors}
+              selectedColorId={colorId}
+              onColorChange={setColorId}
             />
           </Suspense>
         </div>
@@ -91,9 +94,9 @@ const Prueba3D = () => {
           <p className="font-semibold text-geno-900">Qué revisar en el celular</p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>Que las medidas del cartel coincidan con la pieza real.</li>
-            <li>Que al tocar “Ver en tu espacio” se abra la cámara y la pieza quede apoyada.</li>
-            <li>Que el tamaño en la cámara sea el real (no se puede agrandar a propósito).</li>
-            <li>En Android el color cambia en vivo; en iPhone elegilo antes de abrir la cámara.</li>
+            <li>Que al tocar “Ver en tu espacio” se abra la cámara dentro de la página, sin salir.</li>
+            <li>Que puedas girar, mover y acercar la pieza con los dedos.</li>
+            <li>Que el color cambie en vivo también sobre la cámara.</li>
           </ul>
         </div>
       </div>
