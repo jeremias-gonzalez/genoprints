@@ -25,6 +25,8 @@ export const CartProvider = ({ children }) => {
     }
   });
   const [isCartOpen, setIsCartOpen] = useState(false);
+  // Paso del carrito: 'cart' (lista) | 'form' (datos del cliente) | 'done' (pedido enviado)
+  const [checkoutStep, setCheckoutStep] = useState('cart');
 
   useEffect(() => {
     try {
@@ -38,6 +40,7 @@ export const CartProvider = ({ children }) => {
    * options.color: nombre del color de filamento elegido en el visor 3D (opcional).
    */
   const addToCart = (product, quantity = 1, variant = null, options = {}) => {
+    const silent = Boolean(options.silent);
     const safeQty = Math.max(1, Number(quantity) || 1);
     const variantId = variant?.id || null;
     const color = options.color || null;
@@ -71,6 +74,7 @@ export const CartProvider = ({ children }) => {
       ];
     });
 
+    if (silent) return;
     toast.success(`"${product.name}" sumado al carrito`, {
       description: variantLabel || undefined,
       action: {
@@ -121,6 +125,13 @@ export const CartProvider = ({ children }) => {
         isCartOpen,
         setIsCartOpen,
         openCart: () => setIsCartOpen(true),
+        checkoutStep,
+        setCheckoutStep,
+        // "Comprar ahora": abre el carrito directo en el formulario de datos.
+        startCheckout: () => {
+          setCheckoutStep('form');
+          setIsCartOpen(true);
+        },
         closeCart: () => setIsCartOpen(false),
       }}
     >

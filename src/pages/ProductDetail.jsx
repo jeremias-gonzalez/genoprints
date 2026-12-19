@@ -11,7 +11,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCart } from '../components/CartContext';
 import CardProducto from '../components/CardProducto';
 import {
-  buildWhatsAppProductUrl,
   fetchStoreProductById,
   fetchStoreProducts,
   formatPrice,
@@ -25,7 +24,7 @@ const MEDIA_ASPECT = 'aspect-square sm:aspect-[4/3.7]';
 
 const ProductDetail = () => {
   const { id } = useParams();
-  const { addToCart } = useCart();
+  const { addToCart, startCheckout } = useCart();
   const { isOpen, onOpen, onClose } = useDisclosure();
 
   const [product, setProduct] = useState(null);
@@ -182,12 +181,7 @@ const ProductDetail = () => {
   ].filter(Boolean);
   const currentView = views.some((v) => v.id === viewMode) ? viewMode : 'photos';
 
-  const whatsappDirectUrl = buildWhatsAppProductUrl(
-    product,
-    quantity,
-    selectedVariant,
-    selectedColor?.name
-  );
+
 
   return (
     <div className="min-h-screen font-sans bg-gradient-to-b from-emerald-50/80 via-white to-emerald-50/50 pb-20">
@@ -597,20 +591,20 @@ const ProductDetail = () => {
                   Agregar al carrito • {formatPrice(unitPrice * quantity)}
                 </Button>
 
-                <a
-                  href={whatsappDirectUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block w-full"
+                <Button
+                  size="lg"
+                  variant="bordered"
+                  onPress={() => {
+                    addToCart(product, quantity, selectedVariant, {
+                      color: selectedColor?.name,
+                      silent: true,
+                    });
+                    startCheckout();
+                  }}
+                  className="w-full border-emerald-600 text-emerald-800 hover:bg-emerald-50 font-bold text-sm h-12 rounded-2xl"
                 >
-                  <Button
-                    size="lg"
-                    variant="bordered"
-                    className="w-full border-emerald-600 text-emerald-800 hover:bg-emerald-50 font-bold text-sm h-12 rounded-2xl"
-                  >
-                    Pedir directo por WhatsApp
-                  </Button>
-                </a>
+                  Comprar ahora
+                </Button>
               </div>
             </div>
 
@@ -629,7 +623,7 @@ const ProductDetail = () => {
                   Envíos y Retiros
                 </p>
                 <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Coordinación rápida por WA
+                  Coordinamos con vos
                 </p>
               </div>
             </div>

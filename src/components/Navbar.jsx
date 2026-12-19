@@ -7,18 +7,17 @@ import {
   DrawerHeader,
   DrawerBody,
   DrawerFooter,
-  Input,
-  Textarea,
 } from '@heroui/react';
 import { Link, useLocation } from 'react-router-dom';
 import { useCart } from './CartContext';
-import { buildWhatsAppOrderUrl, formatPrice } from '../services/productsRepository';
+import { formatPrice } from '../services/productsRepository';
+import CheckoutForm, { CHECKOUT_FORM_ID } from './cart/CheckoutForm';
 
 const NavbarApp = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [hovered, setHovered] = useState(null);
-  const [customerName, setCustomerName] = useState('');
-  const [orderNotes, setOrderNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState(null);
   const {
     cart,
     itemCount,
@@ -28,6 +27,8 @@ const NavbarApp = () => {
     clearCart,
     isCartOpen,
     setIsCartOpen,
+    checkoutStep,
+    setCheckoutStep,
   } = useCart();
   const location = useLocation();
 
@@ -50,15 +51,19 @@ const NavbarApp = () => {
     }
   };
 
-  const handleCheckout = () => {
-    if (cart.length === 0) return;
-    const url = buildWhatsAppOrderUrl({
-      items: cart,
-      total,
-      customerName,
-      notes: orderNotes,
-    });
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const handleOrderPlaced = (order) => {
+    setPlacedOrder(order);
+    setCheckoutStep('done');
+    clearCart();
+  };
+
+  // Al cerrar el carrito después de un pedido, vuelve a la lista para la próxima compra.
+  const handleCartOpenChange = (open) => {
+    setIsCartOpen(open);
+    if (!open && checkoutStep === 'done') {
+      setCheckoutStep('cart');
+      setPlacedOrder(null);
+    }
   };
 
   const isHome = location.pathname === '/';
@@ -297,7 +302,7 @@ const NavbarApp = () => {
                 Escribinos por WhatsApp
               </a>
               <p className="text-center text-sm font-normal text-white/75">
-                Armá tu carrito y te pasamos el pedido listo por WhatsApp.
+                ¿Tenés una consulta? Respondemos por WhatsApp.
               </p>
             </motion.div>
           </motion.div>
@@ -307,7 +312,7 @@ const NavbarApp = () => {
       {/* Cart Drawer */}
       <Drawer
         isOpen={isCartOpen}
-        onOpenChange={setIsCartOpen}
+        onOpenChange={handleCartOpenChange}
         placement="right"
         size="md"
         className="font-sans bg-white"
@@ -318,15 +323,19 @@ const NavbarApp = () => {
               <DrawerHeader className="flex items-center justify-between border-b border-emerald-100 px-6 py-5">
                 <div>
                   <h2 className="text-xl font-extrabold tracking-tight text-emerald-950">
-                    Tu Carrito
+                    {checkoutStep === 'form' ? 'Tus datos' : checkoutStep === 'done' ? 'Pedido recibido' : 'Tu carrito'}
                   </h2>
                   <p className="text-xs font-medium text-emerald-700/80">
-                    {itemCount === 0
-                      ? 'Todavía no agregaste productos'
-                      : `${itemCount} ${itemCount === 1 ? 'producto' : 'productos'} seleccionados`}
+                    {checkoutStep === 'form'
+                      ? 'Para confirmar el pedido y coordinar la entrega'
+                      : checkoutStep === 'done'
+                        ? 'Ya está en nuestro taller'
+                        : itemCount === 0
+                          ? 'Todavía no agregaste productos'
+                          : `${itemCount} ${itemCount === 1 ? 'producto' : 'productos'} seleccionados`}
                   </p>
                 </div>
-                {cart.length > 0 && (
+                {cart.length > 0 && checkoutStep === 'cart' && (
                   <button
                     type="button"
                     onClick={clearCart}
@@ -338,7 +347,37 @@ const NavbarApp = () => {
               </DrawerHeader>
 
               <DrawerBody className="px-6 py-5 space-y-4">
-                {cart.length === 0 ? (
+                {checkoutStep === 'done' && placedOrder ? (
+                  <div className="flex flex-col items-center justify-center py-14 text-center gap-4">
+                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-600 text-white">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className="h-10 w-10" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="m5 12.5 4.5 4.5L19 7.5" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-2xl font-bold tracking-tight text-emerald-950">
+                        ¡Gracias, {placedOrder.name}!
+                      </p>
+                      <p className="mt-1 text-base text-emerald-800">
+                        Tu pedido es el <span className="font-bold">#{placedOrder.code}</span>
+                      </p>
+                      <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-zinc-500">
+                        Te vamos a contactar al teléfono que dejaste para confirmar el pedido y
+                        coordinar el pago y la entrega. Guardá el número por cualquier consulta.
+                      </p>
+                    </div>
+                    <Button onPress={onClose} className="bg-emerald-600 text-white font-semibold rounded-full px-6">
+                      Seguir mirando
+                    </Button>
+                  </div>
+                ) : checkoutStep === 'form' && cart.length > 0 ? (
+                  <CheckoutForm
+                    cart={cart}
+                    total={total}
+                    onSubmitting={setSubmitting}
+                    onSuccess={handleOrderPlaced}
+                  />
+                ) : cart.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-full py-16 text-center gap-4">
                     <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-emerald-50 to-emerald-100 flex items-center justify-center text-emerald-600 shadow-inner">
                       <svg
@@ -361,7 +400,7 @@ const NavbarApp = () => {
                         Tu carrito está vacío
                       </p>
                       <p className="text-sm text-zinc-500 mt-1 max-w-xs">
-                        Explorá el catálogo, elegí tus piezas favoritas y enviá tu pedido directo por WhatsApp.
+                        Explorá el catálogo, elegí tus piezas favoritas y hacé tu pedido desde acá.
                       </p>
                     </div>
                     <Button
@@ -432,59 +471,43 @@ const NavbarApp = () => {
                       ))}
                     </div>
 
-                    <div className="pt-3 border-t border-emerald-100 space-y-3">
-                      <Input
-                        label="Tu nombre (opcional)"
-                        placeholder="Ej: Sofía"
-                        size="sm"
-                        variant="bordered"
-                        value={customerName}
-                        onValueChange={setCustomerName}
-                        classNames={{
-                          inputWrapper: 'rounded-xl border-emerald-200',
-                        }}
-                      />
-                      <Textarea
-                        label="Notas para el pedido (opcional)"
-                        placeholder="Ej: Color preferido, retiro en taller o envío..."
-                        size="sm"
-                        minRows={2}
-                        variant="bordered"
-                        value={orderNotes}
-                        onValueChange={setOrderNotes}
-                        classNames={{
-                          inputWrapper: 'rounded-xl border-emerald-200',
-                        }}
-                      />
-                    </div>
                   </>
                 )}
               </DrawerBody>
 
-              {cart.length > 0 && (
+              {cart.length > 0 && checkoutStep !== 'done' && (
                 <DrawerFooter className="flex flex-col gap-3 border-t border-emerald-100 bg-gradient-to-b from-white to-emerald-50/70 px-6 py-5">
                   <div className="flex justify-between items-baseline w-full">
-                    <span className="text-xs font-bold uppercase tracking-widest text-emerald-800/70">
-                      Total Estimado
-                    </span>
-                    <span className="text-2xl font-black text-emerald-950">
-                      {formatPrice(total)}
-                    </span>
+                    <span className="text-sm font-semibold text-emerald-800">Total</span>
+                    <span className="text-2xl font-black text-emerald-950">{formatPrice(total)}</span>
                   </div>
-                  <Button
-                    onPress={handleCheckout}
-                    className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white font-extrabold text-base h-14 rounded-2xl shadow-lg shadow-emerald-600/25 active:scale-[0.99] transition-all"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      className="w-5 h-5 mr-1"
+                  {checkoutStep === 'form' ? (
+                    <>
+                      <Button
+                        type="submit"
+                        form={CHECKOUT_FORM_ID}
+                        isLoading={submitting}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base h-14 rounded-2xl transition-colors"
+                      >
+                        {submitting ? 'Enviando pedido…' : 'Confirmar pedido'}
+                      </Button>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setCheckoutStep('cart')}
+                        className="text-sm font-medium text-emerald-800 hover:text-emerald-600 disabled:opacity-50"
+                      >
+                        Volver al carrito
+                      </button>
+                    </>
+                  ) : (
+                    <Button
+                      onPress={() => setCheckoutStep('form')}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base h-14 rounded-2xl transition-colors"
                     >
-                      <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2Zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.531.078-1.203.109-1.938-.125-.453-.141-1.031-.328-1.766-.656-3.109-1.344-5.141-4.5-5.297-4.703-.156-.203-1.266-1.688-1.266-3.219s.797-2.281 1.078-2.594c.281-.312.609-.391.813-.391.203 0 .406.016.578.016.188 0 .438-.078.688.531.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.531-.156.188-.328.422-.469.563-.156.156-.313.328-.141.641.172.313.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.438 1.5.313.156.484.125.672-.078.188-.203.766-.891.969-1.203.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438Z" />
-                    </svg>
-                    Enviar Pedido por WhatsApp
-                  </Button>
+                      Finalizar pedido
+                    </Button>
+                  )}
                 </DrawerFooter>
               )}
             </>
