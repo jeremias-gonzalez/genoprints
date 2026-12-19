@@ -63,6 +63,10 @@ function mapProductRow(row) {
     isFeatured: Boolean(row.store_featured),
     sortOrder: row.store_sort_order != null ? Number(row.store_sort_order) : null,
     videoUrl: row.store_video_url || null,
+    // Modelo 3D cargado desde el CRM (bucket product_models)
+    modelUrl: row.model_glb_url || null,
+    modelPlacement: row.model_placement === 'wall' ? 'wall' : 'floor',
+    modelColors: Array.isArray(row.model_colors) ? row.model_colors : null,
     createdAt: row.created_at,
     mainImage: images[0],
     images,
@@ -85,6 +89,9 @@ const PRODUCT_SELECT = `
   store_featured,
   store_sort_order,
   store_video_url,
+  model_glb_url,
+  model_placement,
+  model_colors,
   product_images ( id, src, position, alt ),
   product_variants ( id, sku, attributes, original_price, promotional_price, stock_available, stock_management )
 `;

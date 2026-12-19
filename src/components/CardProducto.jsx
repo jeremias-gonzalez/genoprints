@@ -44,7 +44,14 @@ const CardProducto = ({ item, index = 0 }) => {
             </span>
           )}
 
-          {item.images.length > 1 && (
+          {item.modelUrl ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-700 text-white text-[10px] font-semibold shadow-sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3 w-3" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z M4 7.5l8 4.5 8-4.5 M12 12v9" />
+              </svg>
+              Ver en tu espacio
+            </span>
+          ) : item.images.length > 1 && (
             <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md text-white text-[10px] font-semibold">
               +{item.images.length} fotos
             </span>

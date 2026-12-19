@@ -2,6 +2,10 @@
  * Modelos 3D de los productos (visor 3D + "Ver en tu espacio" con realidad aumentada).
  *
  * CÓMO AGREGAR UN MODELO
+ * Lo normal es subir el .glb desde el CRM (formulario del producto, sección "Modelo 3D"):
+ * se guarda en products.model_glb_url / model_placement / model_colors y la tienda lo toma solo.
+ *
+ * Alternativa manual (sin CRM), por ejemplo para pruebas:
  * 1. Exportá la pieza como .glb (no STL) con las medidas en METROS
  *    (una pieza de 12 cm tiene que medir 0.12 en el archivo).
  * 2. Copiala a /public/models/, por ejemplo /public/models/bandeja-japandi.glb
@@ -9,8 +13,6 @@
  *
  * Para probar un .glb sin producto publicado: abrí /prueba-3d (usa /models/prueba.glb)
  * o /prueba-3d?src=/models/otro-archivo.glb
- *
- * Más adelante esto puede venir de Supabase (columna con la URL del .glb en Storage).
  */
 
 /** Colores de filamento que el cliente puede elegir y ver en el modelo. */
@@ -48,9 +50,20 @@ export const demoModel = {
   placement: 'floor',
 };
 
-/** Devuelve la configuración 3D del producto, o null si todavía no tiene modelo. */
+/**
+ * Devuelve la configuración 3D del producto, o null si todavía no tiene modelo.
+ * Prioridad: lo cargado en el CRM (Supabase) y, si no hay, la lista manual de arriba.
+ */
 export function getProductModel(product) {
   if (!product) return null;
+  if (product.modelUrl) {
+    return {
+      src: product.modelUrl,
+      placement: product.modelPlacement || 'floor',
+      colors: product.modelColors || undefined,
+      colorable: true,
+    };
+  }
   const config = productModels[product.id];
   if (!config?.src) return null;
   return { placement: 'floor', colorable: true, ...config };
