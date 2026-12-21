@@ -36,7 +36,7 @@ const NavbarApp = () => {
     { label: 'Inicio', path: '/' },
     { label: 'Cómo funciona', path: '/#como-funciona' },
     { label: 'Lanzamiento', path: '/#lanzamiento' },
-    { label: 'Productos', path: '/#productos' },
+    { label: 'Productos', path: '/productos' },
     { label: 'Videos', path: '/#videos' },
   ];
 
@@ -106,7 +106,10 @@ const NavbarApp = () => {
     };
   }, [isMenuOpen]);
 
-  const isActive = (path) => (isHome ? activeSection === path : false);
+  const isActive = (path) =>
+    path === '/productos'
+      ? location.pathname.startsWith('/productos')
+      : isHome && activeSection === path;
 
   const whatsappUrl = `https://wa.me/${(import.meta.env.VITE_WHATSAPP_NUMBER || '5493580000000').replace(/\D/g, '')}?text=${encodeURIComponent('¡Hola GENO PRINTS! Quiero hacer una consulta.')}`;
 

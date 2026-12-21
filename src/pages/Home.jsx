@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { A11y, Keyboard, Navigation } from 'swiper/modules';
 import 'swiper/css';
@@ -188,6 +188,13 @@ const Home = () => {
               strong="Toda la colección."
               light="Hecha en nuestro taller."
             />
+            <div className="flex items-center gap-4">
+            <Link
+              to="/productos"
+              className="text-[15px] font-semibold text-geno-700 underline-offset-4 hover:text-geno-900 hover:underline"
+            >
+              Ver todos los productos
+            </Link>
             {rest.length > 1 && (
               <div className="hidden gap-2 md:flex">
                 <button
@@ -210,6 +217,7 @@ const Home = () => {
                 </button>
               </div>
             )}
+            </div>
           </div>
 
           <div className="mt-12">

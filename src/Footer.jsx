@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 const navLinks = [
   { label: 'Cómo funciona', href: '/#como-funciona' },
   { label: 'Primer lanzamiento', href: '/#lanzamiento' },
-  { label: 'Productos', href: '/#productos' },
+  { label: 'Todos los productos', href: '/productos' },
   { label: 'Videos', href: '/#videos' },
 ];
 
@@ -53,8 +53,8 @@ const Footer = () => {
               <span className="text-lg font-bold tracking-tight">GENO PRINTS</span>
             </Link>
             <p className="mt-4 max-w-xs text-sm font-normal leading-relaxed text-white/75">
-              Piezas impresas en 3D con terminación a mano. Comprás online y coordinamos el pedido por
-              WhatsApp.
+              Piezas impresas en 3D con terminación a mano. Comprás online y coordinamos la entrega
+              con vos.
             </p>
           </div>
 

@@ -1,175 +1,207 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import {
-  Button,
-  Modal,
-  ModalContent,
-  Skeleton,
-  useDisclosure,
-} from '@heroui/react';
+import { Skeleton } from '@heroui/react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { toast } from 'sonner';
 import { useCart } from '../components/CartContext';
-import CardProducto from '../components/CardProducto';
+import ProductTile from '../components/ProductTile';
+import ProductGallery from '../components/product/ProductGallery';
+import DimensionDrawing from '../components/product/DimensionDrawing';
+import { getGlbDimensions } from '../components/product/glbBounds';
+import { formatCm } from '../components/product/modelColor';
 import {
   fetchStoreProductById,
   fetchStoreProducts,
   formatPrice,
 } from '../services/productsRepository';
 import { getModelColors, getProductModel } from '../data/productModels';
+import {
+  defaultMaterial,
+  productFaq,
+  productionDays,
+  purchaseInfo,
+} from '../data/productPageContent';
+import { useProductSeo } from '../lib/useProductSeo';
 
 // El visor 3D (y su librería) se descarga solo si el producto tiene modelo y se abre la vista 3D.
 const ProductViewer3D = lazy(() => import('../components/product/ProductViewer3D'));
 
-const MEDIA_ASPECT = 'aspect-square sm:aspect-[4/3.7]';
+const MEDIA_ASPECT = 'aspect-square sm:aspect-[4/3.6]';
+
+const InfoIcon = ({ id }) => {
+  const paths = {
+    pickup: 'M4 10.5 12 4l8 6.5V20H4v-9.5Z M9.5 20v-5.5h5V20',
+    shipping: 'M3 7h11v9H3z M14 10h4l3 3v3h-7 M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z M17 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
+    payment: 'M3 6.5h18v11H3z M3 10h18 M7 14.5h3',
+  };
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" className="mt-0.5 h-5 w-5 shrink-0 text-geno-700" aria-hidden="true">
+      <path d={paths[id] || paths.payment} />
+    </svg>
+  );
+};
+
+const FaqItem = ({ item, open, onToggle, id }) => (
+  <div className="border-b border-geno-100">
+    <h3 className="m-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${id}-panel`}
+        onClick={onToggle}
+        className="flex w-full items-center justify-between gap-6 py-4 text-left text-[15px] font-semibold text-geno-900 hover:text-geno-700"
+      >
+        {item.q}
+        <motion.svg
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
+          className="h-5 w-5 shrink-0 text-geno-700" aria-hidden="true"
+          animate={{ rotate: open ? 45 : 0 }} transition={{ duration: 0.2 }}
+        >
+          <path strokeLinecap="round" d="M12 5v14M5 12h14" />
+        </motion.svg>
+      </button>
+    </h3>
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          id={`${id}-panel`}
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className="overflow-hidden"
+        >
+          <p className="max-w-[62ch] pb-5 text-[15px] leading-relaxed text-geno-muted">{item.a}</p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  </div>
+);
 
 const ProductDetail = () => {
   const { id } = useParams();
   const { addToCart, startCheckout } = useCart();
-  const { isOpen, onOpen, onClose } = useDisclosure();
 
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const [activeIndex, setActiveIndex] = useState(0);
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [viewMode, setViewMode] = useState('photos'); // photos | video | 3d
   const [selectedColorId, setSelectedColorId] = useState(null);
+  const [dimensions, setDimensions] = useState(null);
+  const [openFaq, setOpenFaq] = useState(null);
+  const [showBuyBar, setShowBuyBar] = useState(false);
+  const buyButtonsRef = useRef(null);
 
   const loadProduct = async () => {
     setLoading(true);
     setError(null);
-    setActiveIndex(0);
     setQuantity(1);
     setViewMode('photos');
     setSelectedColorId(null);
+    setDimensions(null);
+    setOpenFaq(null);
     try {
       const [item, allItems] = await Promise.all([
         fetchStoreProductById(id),
         fetchStoreProducts(),
       ]);
       setProduct(item);
-      if (item?.variants?.length > 0) {
-        setSelectedVariant(item.variants[0]);
-      } else {
-        setSelectedVariant(null);
-      }
-      setRelatedProducts(
-        (allItems || []).filter((p) => p.id !== id).slice(0, 4)
-      );
+      setSelectedVariant(item?.variants?.[0] ?? null);
+      setRelatedProducts((allItems || []).filter((p) => p.id !== id).slice(0, 4));
     } catch (err) {
       console.error('Error loading product detail:', err);
-      setError('No pudimos cargar los detalles de este producto.');
+      setError('No pudimos cargar este producto. Revisá tu conexión y volvé a intentar.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0 });
     loadProduct();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const images = product?.images || [];
-  const activeImage = images[activeIndex] || images[0] || '';
+  const model = getProductModel(product);
+  const modelSrc = model?.src;
 
-  const handleNext = (e) => {
-    e?.stopPropagation();
-    if (images.length <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % images.length);
-  };
+  // Medidas reales leídas del modelo 3D (sin cargar el visor).
+  useEffect(() => {
+    let alive = true;
+    if (modelSrc) getGlbDimensions(modelSrc).then((d) => alive && setDimensions(d));
+    return () => {
+      alive = false;
+    };
+  }, [modelSrc]);
 
-  const handlePrev = (e) => {
-    e?.stopPropagation();
-    if (images.length <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + images.length) % images.length);
-  };
+  // Barra de compra fija en mobile cuando los botones principales salen de pantalla.
+  useEffect(() => {
+    if (loading || !product) return undefined;
+    const update = () => {
+      const el = buyButtonsRef.current;
+      if (el) setShowBuyBar(el.getBoundingClientRect().bottom < 0);
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [loading, product]);
 
-  // Loading State
+  const unitPrice =
+    selectedVariant?.promotionalPrice || selectedVariant?.originalPrice || product?.price || 0;
+  const hasPromo =
+    selectedVariant?.promotionalPrice &&
+    selectedVariant?.originalPrice &&
+    selectedVariant.promotionalPrice < selectedVariant.originalPrice;
+  const inStock = (product?.stock ?? 0) > 0;
+  const leadTime = `${productionDays.min} a ${productionDays.max} días hábiles`;
+
+  useProductSeo(product, unitPrice, inStock);
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-emerald-50/70 via-white to-white py-10 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10">
-          <div className="lg:col-span-7 space-y-4">
-            <Skeleton className="aspect-square rounded-[2rem] w-full" />
-            <div className="grid grid-cols-5 gap-3">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="aspect-square rounded-2xl" />
-              ))}
-            </div>
-          </div>
-          <div className="lg:col-span-5 space-y-5 pt-4">
-            <Skeleton className="h-6 w-32 rounded-full" />
-            <Skeleton className="h-12 w-3/4 rounded-xl" />
-            <Skeleton className="h-10 w-1/3 rounded-xl" />
-            <Skeleton className="h-28 w-full rounded-2xl" />
-            <Skeleton className="h-14 w-full rounded-2xl" />
-          </div>
+      <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 gap-10 px-4 py-10 sm:px-6 lg:grid-cols-12">
+        <Skeleton className="aspect-square rounded-[20px] lg:col-span-7" />
+        <div className="space-y-4 pt-2 lg:col-span-5">
+          <Skeleton className="h-10 w-3/4 rounded-lg" />
+          <Skeleton className="h-8 w-1/3 rounded-lg" />
+          <Skeleton className="h-5 w-2/3 rounded-lg" />
+          <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       </div>
     );
   }
 
-  // Error State
-  if (error) {
+  if (error || !product) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center px-4 bg-gradient-to-b from-emerald-50/60 to-white">
-        <div className="max-w-md w-full rounded-3xl bg-white border border-red-200 p-8 text-center shadow-sm space-y-4">
-          <h2 className="text-xl font-extrabold text-red-950">Error al cargar</h2>
-          <p className="text-sm text-red-700">{error}</p>
-          <div className="flex justify-center gap-3">
-            <Button
-              onPress={loadProduct}
-              className="bg-emerald-600 text-white font-bold rounded-full px-6"
-            >
-              Reintentar
-            </Button>
-            <Link to="/">
-              <Button variant="flat" className="rounded-full font-semibold">
-                Volver al inicio
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Empty / Not Found State
-  if (!product) {
-    return (
-      <div className="min-h-[70vh] flex items-center justify-center px-4 bg-gradient-to-b from-emerald-50/60 to-white">
-        <div className="max-w-md w-full rounded-3xl bg-white border border-emerald-100 p-10 text-center shadow-sm space-y-4">
-          <h2 className="text-2xl font-black text-emerald-950">
-            Producto no disponible
-          </h2>
-          <p className="text-sm text-zinc-500">
-            Esta pieza no existe o ya no se encuentra publicada en la tienda online.
-          </p>
-          <Link to="/" className="inline-block">
-            <Button className="bg-emerald-600 text-white font-bold rounded-full px-7">
-              Ver catálogo completo
-            </Button>
+      <div className="mx-auto flex min-h-[70vh] max-w-md flex-col items-start justify-center gap-4 px-6">
+        <h1 className="text-2xl font-bold tracking-tight text-geno-900">
+          {error ? 'No se pudo cargar el producto' : 'Este producto ya no está publicado'}
+        </h1>
+        <p className="text-geno-muted">
+          {error || 'Puede que lo hayamos sacado de la tienda. Mirá el resto de los productos.'}
+        </p>
+        <div className="flex gap-3">
+          {error && (
+            <button type="button" onClick={loadProduct} className="h-11 rounded-xl bg-geno-700 px-5 font-semibold text-white hover:bg-geno-800">
+              Volver a intentar
+            </button>
+          )}
+          <Link to="/productos" className="inline-flex h-11 items-center rounded-xl px-5 font-semibold text-geno-700 ring-1 ring-geno-100 hover:bg-geno-50">
+            Ver productos
           </Link>
         </div>
       </div>
     );
   }
 
-  const unitPrice =
-    selectedVariant?.promotionalPrice ||
-    selectedVariant?.originalPrice ||
-    product.price;
-
-  const hasPromo =
-    selectedVariant?.promotionalPrice &&
-    selectedVariant?.originalPrice &&
-    selectedVariant.promotionalPrice < selectedVariant.originalPrice;
-
-  // Modelo 3D y colores de filamento (si el producto los tiene).
-  const model = getProductModel(product);
   const modelColors = getModelColors(model);
   const selectedColor =
     modelColors.find((c) => c.id === selectedColorId) || modelColors[0] || null;
@@ -181,130 +213,65 @@ const ProductDetail = () => {
   ].filter(Boolean);
   const currentView = views.some((v) => v.id === viewMode) ? viewMode : 'photos';
 
+  const addCurrent = (opts = {}) =>
+    addToCart(product, quantity, selectedVariant, { color: selectedColor?.name, ...opts });
+  const buyNow = () => {
+    addCurrent({ silent: true });
+    startCheckout();
+  };
 
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.name, text: `${product.name} en Geno Prints`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copiado');
+    } catch (err) {
+      if (err?.name !== 'AbortError') toast.error('No se pudo copiar el link');
+    }
+  };
+
+  const specs = [
+    { label: 'Material', value: defaultMaterial },
+    dimensions && {
+      label: 'Medidas',
+      value: `${formatCm(dimensions.x)} × ${formatCm(dimensions.y)} × ${formatCm(dimensions.z)} cm`,
+    },
+    modelColors.length > 0 && { label: 'Colores', value: modelColors.map((c) => c.name).join(', ') },
+    { label: 'Fabricación', value: inStock ? 'Lista para entregar' : `Se imprime a pedido, ${leadTime}` },
+  ].filter(Boolean);
 
   return (
-    <div className="min-h-screen font-sans bg-gradient-to-b from-emerald-50/80 via-white to-emerald-50/50 pb-20">
-      {/* Fullscreen Lightbox Modal */}
-      <Modal
-        size="full"
-        backdrop="blur"
-        isOpen={isOpen}
-        onClose={onClose}
-        className="bg-emerald-950/90 shadow-none !m-0 p-4 items-center justify-center"
-        classNames={{
-          closeButton:
-            'text-white bg-white/15 hover:bg-emerald-600 rounded-full p-2.5 top-5 right-5 z-50 transition-colors',
-        }}
-      >
-        <ModalContent className="w-full h-full flex justify-center items-center shadow-none bg-transparent relative">
-          <div className="relative max-w-5xl w-full flex items-center justify-center">
-            <img
-              src={activeImage}
-              alt={product.name}
-              className="max-h-[86vh] max-w-[92vw] object-contain rounded-3xl shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            />
-            {images.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="absolute left-2 sm:left-4 w-11 h-11 rounded-full bg-white/15 hover:bg-emerald-600 text-white flex items-center justify-center backdrop-blur-md transition-colors"
-                  aria-label="Imagen anterior"
-                >
-                  ❮
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="absolute right-2 sm:right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-emerald-600 text-white flex items-center justify-center backdrop-blur-md transition-colors"
-                  aria-label="Siguiente imagen"
-                >
-                  ❯
-                </button>
-              </>
-            )}
-          </div>
-        </ModalContent>
-      </Modal>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs font-semibold text-emerald-800/70 mb-6">
-          <Link to="/" className="hover:text-emerald-600 transition-colors">
-            Inicio
-          </Link>
-          <span>/</span>
-          <a href="/#catalogo" className="hover:text-emerald-600 transition-colors">
-            Catálogo
-          </a>
-          <span>/</span>
-          <span className="text-emerald-950 truncate max-w-[200px] sm:max-w-md">
-            {product.name}
-          </span>
+    <div className="bg-white pb-28 lg:pb-20">
+      <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-8">
+        <nav aria-label="Ruta" className="mb-5 flex items-center gap-2 text-sm text-geno-muted">
+          <Link to="/" className="hover:text-geno-700">Inicio</Link>
+          <span aria-hidden="true">/</span>
+          <Link to="/productos" className="hover:text-geno-700">Productos</Link>
+          <span aria-hidden="true">/</span>
+          <span className="truncate text-geno-900" aria-current="page">{product.name}</span>
         </nav>
 
-        {/* Main Showcase Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* LEFT: INTERACTIVE GALLERY */}
-          <div className="lg:col-span-7 space-y-4">
-            {views.length > 1 && (
-              <div
-                role="tablist"
-                aria-label="Cómo ver el producto"
-                className="inline-flex rounded-full bg-white p-1 ring-1 ring-emerald-100"
-              >
-                {views.map((view) => {
-                  const isActive = currentView === view.id;
-                  return (
-                    <button
-                      key={view.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setViewMode(view.id)}
-                      className={`relative rounded-full px-4 py-2 text-sm font-semibold transition-colors sm:px-5 ${
-                        isActive ? 'text-white' : 'text-emerald-900 hover:text-emerald-600'
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId="detail-view-pill"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-full bg-emerald-700"
-                        />
-                      )}
-                      <span className="relative">{view.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-14">
+          {/* Fotos, video y 3D */}
+          <div className="space-y-4 lg:col-span-7">
+            {currentView === 'photos' && (
+              <ProductGallery key={product.id} images={product.images} name={product.name} aspectClass={MEDIA_ASPECT} />
             )}
 
             {currentView === 'video' && (
-              <div className={`${MEDIA_ASPECT} w-full overflow-hidden rounded-[2rem] bg-emerald-950 shadow-xl shadow-emerald-950/5`}>
-                <video
-                  key={product.videoUrl}
-                  src={product.videoUrl}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  poster={product.mainImage || undefined}
-                  className="h-full w-full object-contain"
-                />
+              <div className={`${MEDIA_ASPECT} w-full overflow-hidden rounded-[20px] bg-geno-900`}>
+                <video key={product.videoUrl} src={product.videoUrl} controls playsInline preload="metadata"
+                  poster={product.mainImage || undefined} className="h-full w-full object-contain" />
               </div>
             )}
 
             {currentView === '3d' && model && (
-              <div className={`aspect-[4/5] sm:aspect-[4/3.7] w-full overflow-hidden rounded-[2rem] border border-emerald-100 bg-gradient-to-b from-white via-emerald-50/40 to-emerald-100/50 shadow-xl shadow-emerald-950/5`}>
-                <Suspense
-                  fallback={
-                    <div className="flex h-full items-center justify-center text-sm font-medium text-emerald-700">
-                      Cargando visor 3D…
-                    </div>
-                  }
-                >
+              <div className="aspect-[4/5] w-full overflow-hidden rounded-[20px] bg-geno-50 sm:aspect-[4/3.6]">
+                <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-geno-muted">Cargando el modelo 3D…</div>}>
                   <ProductViewer3D
                     key={model.src}
                     src={model.src}
@@ -321,343 +288,225 @@ const ProductDetail = () => {
               </div>
             )}
 
-            {currentView === 'photos' && (
-            <>
-            <div
-              onClick={onOpen}
-              className="relative aspect-square sm:aspect-[4/3.7] w-full rounded-[2rem] overflow-hidden bg-gradient-to-br from-white via-emerald-50/30 to-emerald-100/40 border border-emerald-100 shadow-xl shadow-emerald-950/5 group cursor-zoom-in"
-            >
-              <AnimatePresence mode="wait">
-                <motion.img
-                  key={activeImage}
-                  src={activeImage}
-                  alt={product.name}
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="w-full h-full object-contain p-4 sm:p-8"
-                />
-              </AnimatePresence>
-
-              {/* Top pill */}
-              <div className="absolute top-4 left-4 flex items-center gap-2">
-                <span className="px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-emerald-100 text-emerald-900 text-[11px] font-bold uppercase tracking-wider shadow-sm">
-                  {product.isCombo ? 'Combo Especial' : 'Diseño 3D'}
-                </span>
+            {views.length > 1 && (
+              <div role="tablist" aria-label="Cómo ver el producto" className="flex gap-6 border-b border-geno-100">
+                {views.map((view) => {
+                  const isActive = currentView === view.id;
+                  return (
+                    <button
+                      key={view.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setViewMode(view.id)}
+                      className={`relative pb-3 text-[15px] font-semibold transition-colors ${isActive ? 'text-geno-900' : 'text-geno-muted hover:text-geno-900'}`}
+                    >
+                      {view.label}
+                      {isActive && (
+                        <motion.span layoutId="detail-view-line" transition={{ type: 'spring', stiffness: 500, damping: 40 }}
+                          className="absolute inset-x-0 -bottom-px h-0.5 bg-geno-700" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-
-              {/* Acceso directo al visor 3D */}
-              {model && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setViewMode('3d');
-                  }}
-                  className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="h-4 w-4" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z M4 7.5l8 4.5 8-4.5 M12 12v9" />
-                  </svg>
-                  Ver en tu espacio
-                </button>
-              )}
-
-              {/* Zoom indicator */}
-              <div className="absolute bottom-4 right-4 px-3.5 py-1.5 rounded-full bg-emerald-950/75 backdrop-blur-md text-white text-xs font-semibold opacity-80 group-hover:opacity-100 transition-opacity">
-                Ampliar foto
-              </div>
-
-              {/* Image counter */}
-              {images.length > 1 && (
-                <div className="absolute bottom-4 left-4 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md text-emerald-950 text-xs font-bold shadow-sm">
-                  {activeIndex + 1} / {images.length}
-                </div>
-              )}
-
-              {/* Prev / Next arrows */}
-              {images.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handlePrev}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/85 hover:bg-emerald-600 hover:text-white text-emerald-950 shadow-lg flex items-center justify-center transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
-                    aria-label="Foto anterior"
-                  >
-                    ❮
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNext}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/85 hover:bg-emerald-600 hover:text-white text-emerald-950 shadow-lg flex items-center justify-center transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
-                    aria-label="Foto siguiente"
-                  >
-                    ❯
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Thumbnails */}
-            {images.length > 1 && (
-              <div className="grid grid-cols-5 sm:grid-cols-6 gap-3">
-                {images.map((src, idx) => (
-                  <button
-                    key={src + idx}
-                    type="button"
-                    onClick={() => setActiveIndex(idx)}
-                    className={`aspect-square rounded-2xl overflow-hidden bg-white border-2 transition-all p-1 ${
-                      activeIndex === idx
-                        ? 'border-emerald-600 ring-2 ring-emerald-500/25 scale-[1.02]'
-                        : 'border-emerald-100 hover:border-emerald-300 opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={src}
-                      alt={`${product.name} vista ${idx + 1}`}
-                      className="w-full h-full object-cover rounded-xl"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-            </>
             )}
           </div>
 
-          {/* RIGHT: BUYING PANEL */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="lg:col-span-5 lg:sticky lg:top-24 rounded-[2rem] bg-white border border-emerald-100 shadow-xl shadow-emerald-950/5 p-6 sm:p-8 space-y-6"
-          >
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Disponible para pedido
-                </span>
-                {product.stock > 0 && (
-                  <span className="px-3 py-1 rounded-full bg-zinc-100 text-zinc-700 text-xs font-semibold">
-                    Stock taller: {product.stock} u.
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-emerald-950 leading-tight">
+          {/* Compra */}
+          <div className="lg:sticky lg:top-24 lg:col-span-5">
+            <div className="flex items-start justify-between gap-4">
+              <h1 className="text-[28px] font-bold leading-[1.1] tracking-[-0.02em] text-geno-900 sm:text-[40px]">
                 {product.name}
               </h1>
+              <button type="button" onClick={share} aria-label="Compartir producto"
+                className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-geno-900 ring-1 ring-geno-100 hover:bg-geno-50">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="h-[18px] w-[18px]" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 15V3m0 0L8 7m4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+                </svg>
+              </button>
+            </div>
 
-              {/* Price block */}
-              <div className="flex items-baseline gap-3 pt-1">
-                <span className="text-3xl sm:text-4xl font-black text-emerald-700">
-                  {formatPrice(unitPrice)}
-                </span>
-                {hasPromo && (
-                  <span className="text-lg font-semibold text-zinc-400 line-through">
-                    {formatPrice(selectedVariant.originalPrice)}
-                  </span>
-                )}
-              </div>
-
-              {product.wholesalePrice > 0 && product.wholesaleMinQty > 0 && (
-                <div className="rounded-2xl bg-gradient-to-r from-emerald-50 to-white border border-emerald-100 px-4 py-2.5 text-xs font-semibold text-emerald-900">
-                  Precio mayorista desde {product.wholesaleMinQty} unidades:{' '}
-                  <span className="font-black text-emerald-700">
-                    {formatPrice(product.wholesalePrice)} c/u
-                  </span>
-                </div>
+            <div className="mt-3 flex items-baseline gap-3">
+              <span className="text-[26px] font-semibold tracking-tight text-geno-900 sm:text-3xl">{formatPrice(unitPrice)}</span>
+              {hasPromo && (
+                <span className="text-lg text-geno-muted line-through">{formatPrice(selectedVariant.originalPrice)}</span>
               )}
             </div>
 
-            {product.description && (
-              <div className="border-t border-emerald-50 pt-4">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-800/70 mb-2">
-                  Descripción
-                </h2>
-                <p className="text-sm text-zinc-600 leading-relaxed whitespace-pre-line">
-                  {product.description}
-                </p>
-              </div>
+            <p className="mt-2 flex items-center gap-2 text-[15px] text-geno-900">
+              <span className={`h-2 w-2 rounded-full ${inStock ? 'bg-geno-500' : 'bg-amber-500'}`} aria-hidden="true" />
+              {inStock ? 'Lista para entregar' : `Se imprime a pedido. Lista en ${leadTime}.`}
+            </p>
+
+            {product.wholesalePrice > 0 && product.wholesaleMinQty > 0 && (
+              <p className="mt-2 text-[15px] text-geno-muted">
+                Comprando {product.wholesaleMinQty} o más, {formatPrice(product.wholesalePrice)} cada una.
+              </p>
             )}
 
-            {/* Variants selector */}
-            {product.variants.length > 0 && (
-              <div className="border-t border-emerald-50 pt-4 space-y-2.5">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-800/70">
-                  Elegí una opción
-                </h2>
-                <div className="flex flex-wrap gap-2">
-                  {product.variants.map((variant) => {
-                    const isSelected = selectedVariant?.id === variant.id;
-                    return (
-                      <button
-                        key={variant.id}
-                        type="button"
-                        onClick={() => setSelectedVariant(variant)}
-                        className={`px-4 py-2 rounded-2xl text-xs font-bold border transition-all ${
-                          isSelected
-                            ? 'bg-emerald-950 text-white border-emerald-950 shadow-md'
-                            : 'bg-white text-emerald-950 border-emerald-200 hover:border-emerald-500'
-                        }`}
-                      >
-                        {variant.attributes || 'Estándar'}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            <div className="mt-6 space-y-6 border-t border-geno-100 pt-6">
+              {product.variants.length > 1 && (
+                <fieldset>
+                  <legend className="mb-2.5 text-[15px] text-geno-900">
+                    Opción: <span className="font-semibold">{selectedVariant?.attributes}</span>
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {product.variants.map((variant) => {
+                      const isSelected = selectedVariant?.id === variant.id;
+                      return (
+                        <button key={variant.id} type="button" aria-pressed={isSelected} onClick={() => setSelectedVariant(variant)}
+                          className={`h-10 rounded-lg px-4 text-sm font-medium transition-colors ${isSelected ? 'bg-geno-900 text-white' : 'text-geno-900 ring-1 ring-geno-100 hover:ring-geno-700'}`}>
+                          {variant.attributes || 'Estándar'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
 
-            {/* Color de filamento (productos con modelo 3D) */}
-            {modelColors.length > 0 && selectedColor && (
-              <div className="border-t border-emerald-50 pt-4 space-y-3">
-                <h2 className="text-xs font-bold uppercase tracking-widest text-emerald-800/70">
-                  Color{' '}
-                  <span className="ml-1 normal-case tracking-normal text-sm font-semibold text-emerald-950">
-                    {selectedColor.name}
-                  </span>
-                </h2>
-                <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Color del filamento">
-                  {modelColors.map((color) => {
-                    const isSelected = selectedColor.id === color.id;
-                    return (
-                      <button
-                        key={color.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        aria-label={color.name}
-                        title={color.name}
-                        onClick={() => {
-                          setSelectedColorId(color.id);
-                          setViewMode('3d');
-                        }}
-                        style={{ backgroundColor: color.hex }}
-                        className={`h-9 w-9 rounded-full ring-offset-2 transition-transform ${
-                          isSelected
-                            ? 'scale-110 ring-2 ring-emerald-600'
-                            : 'ring-1 ring-black/10 hover:scale-105'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-                <p className="text-xs text-zinc-500">
-                  Tocá un color para verlo en el modelo 3D. Lo imprimimos en el color que elijas.
-                </p>
-              </div>
-            )}
+              {modelColors.length > 0 && selectedColor && (
+                <fieldset>
+                  <legend className="mb-2.5 text-[15px] text-geno-900">
+                    Color: <span className="font-semibold">{selectedColor.name}</span>
+                  </legend>
+                  <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Color del filamento">
+                    {modelColors.map((color) => {
+                      const isSelected = selectedColor.id === color.id;
+                      return (
+                        <button key={color.id} type="button" role="radio" aria-checked={isSelected} aria-label={color.name} title={color.name}
+                          onClick={() => {
+                            setSelectedColorId(color.id);
+                            if (model) setViewMode('3d');
+                          }}
+                          style={{ backgroundColor: color.hex }}
+                          className={`h-9 w-9 rounded-full ring-offset-2 transition-shadow ${isSelected ? 'ring-2 ring-geno-900' : 'ring-1 ring-black/10 hover:ring-geno-700'}`} />
+                      );
+                    })}
+                  </div>
+                  {model && <p className="mt-2 text-sm text-geno-muted">Al elegir un color lo ves aplicado en el modelo 3D.</p>}
+                </fieldset>
+              )}
 
-            {/* Quantity + Actions */}
-            <div className="border-t border-emerald-50 pt-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-widest text-emerald-800/70">
-                  Cantidad
-                </span>
-                <div className="flex items-center bg-emerald-50/70 border border-emerald-200 rounded-full p-1">
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="w-8 h-8 rounded-full bg-white text-emerald-950 font-bold hover:bg-emerald-100 transition-colors shadow-sm"
-                    aria-label="Restar unidad"
-                  >
-                    −
-                  </button>
-                  <span className="w-10 text-center font-extrabold text-sm text-emerald-950">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => q + 1)}
-                    className="w-8 h-8 rounded-full bg-white text-emerald-950 font-bold hover:bg-emerald-100 transition-colors shadow-sm"
-                    aria-label="Sumar unidad"
-                  >
-                    +
+              <div ref={buyButtonsRef} className="space-y-3">
+                <div className="flex gap-3">
+                  <div className="flex h-[52px] items-center rounded-xl ring-1 ring-geno-100">
+                    <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Restar una unidad"
+                      className="h-full w-11 rounded-l-xl text-lg text-geno-900 hover:bg-geno-50 disabled:opacity-30" disabled={quantity <= 1}>−</button>
+                    <span className="w-8 text-center font-semibold tabular-nums text-geno-900" aria-live="polite">{quantity}</span>
+                    <button type="button" onClick={() => setQuantity((q) => Math.min(100, q + 1))} aria-label="Sumar una unidad"
+                      className="h-full w-11 rounded-r-xl text-lg text-geno-900 hover:bg-geno-50">+</button>
+                  </div>
+                  <button type="button" onClick={() => addCurrent()}
+                    className="h-[52px] flex-1 rounded-xl bg-geno-700 px-4 text-[15px] font-semibold text-white transition-colors hover:bg-geno-800 active:bg-geno-900">
+                    Agregar al carrito
                   </button>
                 </div>
-              </div>
-
-              <div className="space-y-3">
-                <Button
-                  size="lg"
-                  onPress={() =>
-                    addToCart(product, quantity, selectedVariant, { color: selectedColor?.name })
-                  }
-                  className="w-full bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white font-extrabold text-base h-14 rounded-2xl shadow-lg shadow-emerald-600/25 active:scale-[0.99] transition-all"
-                >
-                  Agregar al carrito • {formatPrice(unitPrice * quantity)}
-                </Button>
-
-                <Button
-                  size="lg"
-                  variant="bordered"
-                  onPress={() => {
-                    addToCart(product, quantity, selectedVariant, {
-                      color: selectedColor?.name,
-                      silent: true,
-                    });
-                    startCheckout();
-                  }}
-                  className="w-full border-emerald-600 text-emerald-800 hover:bg-emerald-50 font-bold text-sm h-12 rounded-2xl"
-                >
+                <button type="button" onClick={buyNow}
+                  className="h-[52px] w-full rounded-xl text-[15px] font-semibold text-geno-900 ring-1 ring-geno-900/80 transition-colors hover:bg-geno-50">
                   Comprar ahora
-                </Button>
+                </button>
+                {quantity > 1 && (
+                  <p className="text-center text-sm text-geno-muted">
+                    {quantity} unidades: {formatPrice(unitPrice * quantity)}
+                  </p>
+                )}
               </div>
-            </div>
 
-            {/* Trust badges */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="rounded-2xl bg-emerald-50/60 p-3.5 border border-emerald-100/80">
-                <p className="text-[11px] font-extrabold text-emerald-950">
-                  Calidad Garantizada
-                </p>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Revisión pieza por pieza
-                </p>
-              </div>
-              <div className="rounded-2xl bg-emerald-50/60 p-3.5 border border-emerald-100/80">
-                <p className="text-[11px] font-extrabold text-emerald-950">
-                  Envíos y Retiros
-                </p>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Coordinamos con vos
-                </p>
-              </div>
+              <ul className="space-y-4 border-t border-geno-100 pt-6">
+                {purchaseInfo.map((info) => (
+                  <li key={info.id} className="flex gap-3">
+                    <InfoIcon id={info.id} />
+                    <div>
+                      <p className="text-[15px] font-semibold text-geno-900">{info.title}</p>
+                      <p className="text-sm leading-relaxed text-geno-muted">{info.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </motion.div>
+          </div>
         </div>
 
-        {/* RELATED PRODUCTS */}
-        {relatedProducts.length > 0 && (
-          <section className="mt-20 pt-12 border-t border-emerald-100">
-            <div className="flex items-end justify-between mb-8">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600">
-                  Seguí explorando
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-emerald-950 mt-1">
-                  También te puede gustar
-                </h2>
-              </div>
-              <Link
-                to="/"
-                className="text-xs font-bold uppercase tracking-widest text-emerald-700 hover:text-emerald-950 transition-colors"
-              >
-                Ver todo →
-              </Link>
-            </div>
+        {/* Sobre la pieza, ficha y preguntas */}
+        <div className="mt-16 grid grid-cols-1 gap-12 border-t border-geno-100 pt-12 lg:mt-24 lg:grid-cols-12 lg:gap-14">
+          <div className="lg:col-span-7">
+            {product.description && (
+              <section aria-labelledby="sobre-la-pieza" className="mb-14">
+                <h2 id="sobre-la-pieza" className="text-2xl font-bold tracking-tight text-geno-900">Sobre la pieza</h2>
+                <p className="mt-4 max-w-[62ch] whitespace-pre-line text-[17px] font-light leading-[1.65] text-geno-900">
+                  {product.description}
+                </p>
+              </section>
+            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {relatedProducts.map((item, idx) => (
-                <CardProducto key={item.id} item={item} index={idx} />
+            <section aria-labelledby="preguntas">
+              <h2 id="preguntas" className="text-2xl font-bold tracking-tight text-geno-900">Preguntas frecuentes</h2>
+              <div className="mt-3 border-t border-geno-100">
+                {productFaq.map((item, i) => (
+                  <FaqItem key={item.q} id={`faq-${i}`} item={item} open={openFaq === i}
+                    onToggle={() => setOpenFaq((cur) => (cur === i ? null : i))} />
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <section aria-labelledby="ficha" className="lg:col-span-5">
+            <h2 id="ficha" className="text-2xl font-bold tracking-tight text-geno-900">Ficha de la pieza</h2>
+            {dimensions && (
+              <div className="mt-6 rounded-[20px] bg-geno-50 px-5 py-6 sm:px-8">
+                <DimensionDrawing dimensions={dimensions} />
+              </div>
+            )}
+            <dl className="mt-6 divide-y divide-geno-100 border-y border-geno-100">
+              {specs.map((spec) => (
+                <div key={spec.label} className="grid grid-cols-[7.5rem_1fr] gap-4 py-3 text-[15px]">
+                  <dt className="text-geno-muted">{spec.label}</dt>
+                  <dd className="m-0 text-geno-900">{spec.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+
+        {relatedProducts.length > 0 && (
+          <section aria-labelledby="relacionados" className="mt-20 border-t border-geno-100 pt-12">
+            <div className="mb-8 flex items-baseline justify-between gap-4">
+              <h2 id="relacionados" className="text-2xl font-bold tracking-tight text-geno-900 sm:text-3xl">También te puede gustar</h2>
+              <Link to="/productos" className="shrink-0 text-[15px] font-semibold text-geno-700 hover:text-geno-900">Ver todos los productos</Link>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-4">
+              {relatedProducts.map((item) => (
+                <ProductTile key={item.id} item={item} />
               ))}
             </div>
           </section>
         )}
       </div>
+
+      {/* Barra de compra fija en mobile */}
+      <AnimatePresence>
+        {showBuyBar && (
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 400, damping: 38 }}
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-geno-100 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden"
+          >
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-geno-muted">{product.name}</p>
+                <p className="text-lg font-semibold text-geno-900">{formatPrice(unitPrice)}</p>
+              </div>
+              <button type="button" onClick={() => addCurrent()}
+                className="h-12 rounded-xl bg-geno-700 px-5 text-[15px] font-semibold text-white active:bg-geno-800">
+                Agregar al carrito
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

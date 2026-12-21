@@ -67,6 +67,9 @@ function mapProductRow(row) {
     modelUrl: row.model_glb_url || null,
     modelPlacement: row.model_placement === 'wall' ? 'wall' : 'floor',
     modelColors: Array.isArray(row.model_colors) ? row.model_colors : null,
+    categoryIds: Array.isArray(row.product_categories)
+      ? row.product_categories.map((pc) => pc.category_id)
+      : [],
     createdAt: row.created_at,
     mainImage: images[0],
     images,
@@ -93,6 +96,7 @@ const PRODUCT_SELECT = `
   model_placement,
   model_colors,
   product_images ( id, src, position, alt ),
+  product_categories ( category_id ),
   product_variants ( id, sku, attributes, original_price, promotional_price, stock_available, stock_management )
 `;
 
@@ -141,4 +145,27 @@ export async function fetchStoreProductById(id) {
   }
 
   return data ? mapProductRow(data) : null;
+}
+
+/**
+ * Categorías visibles de la tienda, en el orden definido en el CRM.
+ */
+export async function fetchStoreCategories() {
+  const { data, error } = await supabase
+    .from('categories')
+    .select('id, name, slug, description, image_url, sort_order')
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true });
+
+  if (error) {
+    throw error;
+  }
+
+  return (data || []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    description: c.description || '',
+    imageUrl: c.image_url || null,
+  }));
 }

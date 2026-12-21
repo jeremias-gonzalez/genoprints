@@ -8,6 +8,7 @@ import DetalleProducto from './pages/ProductDetail';
 import CookieConsent from './components/CookieConsent';
 
 const Prueba3D = lazy(() => import('./pages/Prueba3D'));
+const Productos = lazy(() => import('./pages/Productos'));
 
 function Layout() {
   const { pathname } = useLocation();
@@ -20,6 +21,8 @@ function Layout() {
       <main className={isHome ? 'min-h-[80vh]' : 'min-h-[80vh] pt-20'}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/productos" element={<Suspense fallback={null}><Productos /></Suspense>} />
+          <Route path="/productos/:slug" element={<Suspense fallback={null}><Productos /></Suspense>} />
           <Route path="/detalle/:id" element={<DetalleProducto />} />
           <Route path="/producto/:id" element={<DetalleProducto />} />
           <Route
